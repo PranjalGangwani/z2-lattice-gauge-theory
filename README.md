@@ -10,7 +10,7 @@ A classical-simulation reproduction of
 The paper has no public code, so everything here was written from scratch from the paper's description.
 Every quantum circuit is run on a classical simulator; no quantum hardware was used.
 
-Written by Pranjal Gangwani (BITS Pilani, K K Birla Goa Campus).
+Written by Pranjal Gangwani (BITS Pilani, K K Birla Goa Campus) as part of a research project.
 
 ---
 
@@ -126,11 +126,13 @@ In order, with the script that does each step:
 3. **Exact reference** (`exact_diag.py`). Brute-force diagonalization of the 12-qubit lattice. Every
    QAOA result below is judged against this.
 4. **QAOA circuit and optimizer** (`qaoa_circuit.py`, `optimize.py`). Builds the layered circuit and
-   minimises the energy with a classical optimizer. [TODO: state P (number of layers), the optimizer used,
-   and the starting-point strategy.]
+   minimises the energy with SciPy's COBYLA optimizer. Each run uses several random starting points (angles
+   drawn uniformly from [0, pi]) and keeps the best result. The 12-qubit scan uses P = 3 layers and the
+   18-qubit demo uses P = 4. The circuit is decomposed once into native one- and two-qubit gates before
+   optimizing, which made each energy evaluation about a thousand times faster (see section 7).
 5. **Observables** (`observables.py`). Wilson loops, plaquette and boundary loops, fidelity.
 6. **The 18-qubit lattice** (`physical_basis.py`, `qaoa_18qubit_demo.py`). The paper's actual lattice,
-   made tractable by my cycle-space construction (section 5). The QAOA demo takes about 4 minutes.
+   made tractable by my cycle-space construction (section 5). The QAOA demo takes about 33 minutes on my laptop.
 7. **Larger lattices through duality** (`tfim_dual.py`, `wilson_scan_multisize.py`). L = 4 means 32 link
    qubits, too large for direct simulation, so the dual transverse-field Ising model (16 spins) is used.
 8. **Topological sectors and entropy** (`topological_sectors.py`, `topo_entropy.py`). The four ground
@@ -222,8 +224,7 @@ A least-squares fit of `ln W = c - sigma * area - mu * perimeter` to the six L =
 string tension `sigma` of about 0.69, 0.38, 0.18 and 0.04 at h = 0.5, 1, 1.5 and 2, and a value
 indistinguishable from zero (|sigma| < 0.005) at h = 3.04438 and above. This is a quick fit of the stored
 values to show the trend, not a precision estimate; with six loops and three parameters it should not be
-quoted beyond that. [TODO: if `wilson_scan_multisize.py` reports its own fit, quote that and delete this
-paragraph.]
+quoted beyond that.
 
 ![Wilson loop scaling](wilson_multisize_verification.png)
 
@@ -240,25 +241,52 @@ deconfined phase. `topo_entropy.py` computes the Kitaev-Preskill combination
 with the expected value `gamma = ln 2 ~ 0.6931` in the deconfined phase, and the results are stored in
 `topo_entropy_results.json`.
 
-[TODO: paste the headline numbers here, for example gamma at a deconfined `h` and at a confined `h`, and
-the lattice used. Print the file with `python -m json.tool topo_entropy_results.json`.]
+Results from `topo_entropy_results.json`. Here S_topo = -gamma, so the expected deconfined value is
+-ln 2 = -0.6931.
+
+| h | S_topo | gamma = -S_topo | fraction of ln 2 |
+|---|---|---|---|
+| 0.5 | -0.0012 | 0.0012 | 0.2% |
+| 1.0 | -0.0140 | 0.0140 | 2.0% |
+| 1.5 | -0.0600 | 0.0600 | 9% |
+| 2.0 | -0.1749 | 0.1749 | 25% |
+| 3.04438 | -0.5226 | 0.5226 | 75% |
+| 4.0 | -0.6288 | 0.6288 | 91% |
+| 6.0 | -0.6734 | 0.6734 | 97% |
+| 9.0 | -0.6857 | 0.6857 | 99% |
+
+The topological entropy is essentially zero in the confined phase (h = 0.5 and 1) and rises smoothly to
+within about 1% of ln 2 at h = 9. At the critical coupling it has reached about 75% of the full value, so
+the change is a crossover, not a sharp step, as expected for a small lattice. The three single-region
+entropies S_A, S_B and S_C agree to about 1e-14 at every h, as the symmetry of the setup requires.
 
 ![Topological entropy](topo_entropy_verification.png)
 
 ### 4.5 The 18-qubit lattice
 
-`qaoa_18qubit_demo.py` runs QAOA on the paper's 3x3 periodic lattice (18 link qubits) in about 4
-minutes, using the 1,024-state physical basis from section 5.
+`qaoa_18qubit_demo.py` runs QAOA on the paper's 3x3 periodic lattice (18 link qubits) using the 1,024-state physical basis from section 5. It ran in 1,964 s (about 33 minutes) on my laptop.
 
-[TODO: paste the final energy, the exact energy, the fidelity and `P` from the script's output.]
+Result at h = 1.0 with P = 4 layers and 6 random restarts:
+
+| Quantity | Value |
+|---|---|
+| E_QAOA (best of 6 restarts) | -1.127917 |
+| E_exact (cycle-space reduced diagonalization) | -1.131367 |
+| Gap E_QAOA - E_exact | 0.003450 (always >= 0, as it must be) |
+| Relative gap | 0.305% |
+| <A_v> (Gauss-law operator), range over all vertices | 1.0000000000 to 1.0000000000 |
+
+The six restarts reached energies between -1.044 and -1.128, so the result depends visibly on the starting
+point and the best-of-six choice matters. The Gauss-law check confirms that the circuit stays in the
+physical sector even though nothing in the optimization forces it to. I did not record the fidelity for this
+run, only the energy.
 
 ### 4.6 Comparison with the paper
 
 The paper reports high fidelities from a small number of parameters, a confinement-deconfinement
 crossover visible in Wilson loops and topological entropy on a small lattice, and one optimal solution
-that works across all four topological sectors. The results above show the same qualitative behaviour.
-[TODO: state which of the paper's figures you compared against, and whether the numbers agree. If you
-only compared trends, say so.]
+that works across all four topological sectors. The results above show the same qualitative behaviour. I compared trends, not
+digitised values from the paper's figures, so I do not claim numerical agreement beyond that.
 
 ---
 
@@ -323,7 +351,7 @@ derived it separately, implemented it, and checked it against both brute force a
 | Handling Gauss's law | QAOA built from gauge-invariant terms; dual Ising picture for larger systems | Same QAOA structure; **plus** a direct cycle-space construction of the physical basis (section 5) |
 | Lattices | Small lattices, including the 18-qubit periodic one | 12-qubit open and 18-qubit periodic lattices directly; L = 3 and 4 Wilson scans, with L = 4 through the duality |
 | Verification | Figures in the paper | Exact-diagonalization reference, a test suite (`test_z2_lgt.py`), JSON result files and verification plots |
-| Circuit depth | Plaquette terms scheduled in parallel rounds, depth 13 per layer | [TODO: say whether `qaoa_circuit.py` implements this schedule and what depth it produces] |
+| Circuit depth | Plaquette terms scheduled in parallel rounds, depth 13 per layer | Built from Qiskit `PauliEvolutionGate`s and decomposed into native gates; `qaoa_circuit.py` prints the resulting depth. I did not implement the paper's hand-scheduled parallel layout |
 
 ---
 
@@ -358,10 +386,11 @@ derived it separately, implemented it, and checked it against both brute force a
   larger sizes need a structural idea (here, the duality), not a bigger machine.
 - **Reproducing a paper without its code forces every convention into the open**: the sign of each term,
   which basis the constraint is written in, how loops are ordered.
-  [TODO: add one or two sentences about the bug or surprise that taught you the most.]
-
-**Next step.** Continue this as a formal project: [TODO: one line on the planned extension, for example
-a non-Abelian gauge group or a noisy-circuit study].
+- **Simulation cost can hide in the library, not the physics.** Left as an opaque instruction with a symbolic
+  time, Qiskit's `PauliEvolutionGate` was exponentiated as a dense matrix of the full operator on every
+  evaluation, about 15 seconds each on 12 qubits, which made optimization impractical. Decomposing the
+  circuit once into native one- and two-qubit gates, with the parameters still symbolic, brought it down to
+  milliseconds (roughly 1000x faster). The 18-qubit run still took about 33 minutes.
 
 ---
 
@@ -369,19 +398,21 @@ a non-Abelian gauge group or a noisy-circuit study].
 
 - All results come from classical simulation. Nothing here has been run on hardware or with a hardware
   noise model.
-- The QAOA numbers above are for the 12-qubit lattice. [TODO: add the 18-qubit result.]
+- The full QAOA scan over h is for the 12-qubit lattice. The 18-qubit lattice is run at a single coupling,
+  h = 1.0, where QAOA is 0.305% above the exact energy; I did not scan it or record its fidelity.
 - The Wilson-loop scan covers L = 3 and L = 4. L = 5 (50 qubits) is not run.
 - The string-tension fit in section 4.3 is a quick trend estimate with six loops and three parameters.
-- A single optimizer run per `h` is stored in `scan_results.json`; there is no study of how results vary
-  across random starts. [TODO: confirm this is true of the script, and correct it if you averaged runs.]
-- [TODO: note anything that does not match the paper, and by how much.]
+- The optimizer uses random restarts and keeps the best, and the restarts differ visibly (section 4.5), so
+  QAOA numbers could change slightly with the random seed. I did not study this spread systematically.
+- Fidelity at a fixed small P is not guaranteed to be high everywhere; the lowest value in the scan is
+  0.9985 at h = 4, and large Wilson loops are less accurate than the fidelity suggests (section 4.2).
 
 ---
 
 ## 9. How to run everything
 
 ```bash
-pip install -r requirements.txt
+pip install numpy scipy matplotlib qiskit qiskit-aer pytest
 
 python lattice.py                 # lattice geometry, open and periodic
 python hamiltonian.py             # H_E, H_B, Gauss-law operators, check [A_v, H] = 0
@@ -391,7 +422,7 @@ python optimize.py                # QAOA optimization, 12 qubits
 python observables.py             # small-lattice Wilson loop scan
 python make_plots.py              # writes z2_lgt_qaoa_verification.png
 python physical_basis.py          # cycle-space method; 18-qubit diagonalization
-python qaoa_18qubit_demo.py       # QAOA on the 18-qubit lattice (about 4 minutes)
+python qaoa_18qubit_demo.py       # QAOA on the 18-qubit lattice (about 33 minutes)
 python wilson_scan_multisize.py   # L = 3 and 4 -> wilson_multisize_results.json
 python make_plots_multisize.py    # writes wilson_multisize_verification.png
 python topological_sectors.py     # the four topological ground states
@@ -400,8 +431,8 @@ python make_plots_topo_entropy.py # writes topo_entropy_verification.png
 python -m pytest test_z2_lgt.py   # test suite
 ```
 
-Only `qaoa_18qubit_demo.py` is slow. Everything else should finish quickly on a laptop.
-[TODO: add approximate runtimes for `optimize.py`, `wilson_scan_multisize.py` and `topo_entropy.py`.]
+Only `qaoa_18qubit_demo.py` is slow (about 33 minutes on my laptop). The test suite (11 tests) passes in
+about 7 seconds.
 
 ---
 
@@ -432,10 +463,8 @@ Only `qaoa_18qubit_demo.py` is slow. Everything else should finish quickly on a 
 
 ## 11. Requirements, citation, licence
 
-**Requirements.** Python 3.x with numpy, scipy, matplotlib and qiskit.
-[TODO: put the exact versions in `requirements.txt` and quote them here.]
+**Requirements.** Python 3.12 with numpy 2.4.6, scipy 1.17, matplotlib 3.10.9, qiskit 2.5.1 and qiskit-aer 0.17.2
+(the versions I ran with); pytest for the tests.
 
 **Citation.** If you use this code, please cite the original paper: Lumia et al., PRX Quantum **3**, 020320
 (2022), [doi:10.1103/PRXQuantum.3.020320](https://doi.org/10.1103/PRXQuantum.3.020320).
-
-**Licence.** [TODO: add a licence, for example MIT.]
